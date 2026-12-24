@@ -1,0 +1,61 @@
+name: Mereview bug report
+description: Report a problem with Mereview.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please describe what you did, what you expected, and what happened instead.
+        For car/head-unit compatibility, include the vehicle and connection details below.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the steps to reproduce the problem and the expected result.
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Phone model, Android version
+    validations:
+      required: true
+  - type: input
+    id: mereview-version
+    attributes:
+      label: Mereview version or commit SHA
+      placeholder: Build number or full Git commit SHA
+    validations:
+      required: true
+  - type: dropdown
+    id: access-mode
+    attributes:
+      label: Access mode
+      options:
+        - Root
+        - Shizuku
+        - Standard (no Root / no Shizuku)
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Where does it happen?
+      options:
+        - In the phone app
+        - In the car preview on the phone
+        - Connected to a desktop head unit
+        - Connected to a real car or aftermarket head unit
+        - Other / not sure
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Logs
+      description: |
+        Include relevant Mereview diagnostics or adb logcat output around the problem.
+        Redact private information, exact locations, and account details before posting.
+      render: text

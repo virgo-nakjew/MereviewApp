@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Mereview project guide
+    url: https://github.com/yhs34502/Mereview/blob/feature/split-screen-multi-display/README.md
+    about: Read the current project status, supported access modes, and known limitations.

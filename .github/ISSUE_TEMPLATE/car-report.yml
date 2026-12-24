@@ -1,0 +1,86 @@
+name: Mereview car / head-unit report
+description: Report whether Mereview works with a real car or head unit.
+title: "[Car] <make> <model> <year>"
+labels: ["car report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing Mereview with a real car or head unit. Both successful and failed
+        reports help us understand device and vehicle compatibility.
+
+        Do not include an unredacted connection log if it contains your home location or exact GPS.
+  - type: input
+    id: car
+    attributes:
+      label: Car
+      description: Make, model and year, or "aftermarket head unit".
+      placeholder: 2023 vehicle / aftermarket head unit
+    validations:
+      required: true
+  - type: input
+    id: head-unit
+    attributes:
+      label: Head unit
+      description: Brand, model and firmware/software version if known.
+      placeholder: PANASONIC T1
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Phone model, Android version
+    validations:
+      required: true
+  - type: dropdown
+    id: access-mode
+    attributes:
+      label: Mereview access mode
+      options:
+        - Root
+        - Shizuku
+        - Standard (no Root / no Shizuku)
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options:
+        - USB
+        - Wireless (Bluetooth + Wi-Fi)
+        - Wireless adapter / dongle
+        - Other / not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works
+        - Works with issues
+        - Fails to connect
+        - Display works but touch does not
+        - Audio or navigation issue
+        - Other / not sure
+    validations:
+      required: true
+  - type: input
+    id: mereview-version
+    attributes:
+      label: Mereview version or commit SHA
+      placeholder: Build number or full Git commit SHA
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Describe what works, what does not, and how to reproduce the issue.
+  - type: textarea
+    id: log
+    attributes:
+      label: Diagnostic log
+      description: Include relevant lines only, after removing private information and exact locations.
+      render: text

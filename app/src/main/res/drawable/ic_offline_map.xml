@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Offline map: folded map with a route and location marker. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="96dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FF3568A8" android:pathData="M24,0a24,24 0,1 1,0 48a24,24 0,1 1,0 -48z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M7,13.2l10,-3.5 14,3.5 10,-3.5v25.1l-10,3.5 -14,-3.5 -10,3.5zM18,12.4v23.1l12,3V15.4zM32,15.4v23.1l7,-2.4V13zM9,14.6v21.1l7,-2.4V12.2z"/>
+    <path android:fillColor="#FF3568A8" android:pathData="M25,17.1c-3.3,0 -6,2.7 -6,6c0,4.4 6,11 6,11s6,-6.6 6,-11c0,-3.3 -2.7,-6 -6,-6zM25,25.2a2.1,2.1 0,1 1,0 -4.2a2.1,2.1 0,1 1,0 4.2z"/>
+</vector>

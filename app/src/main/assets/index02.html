@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoPulse Cockpit — Digital Instrument Cluster & OBD2 Telemetry</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Orbitron, Inter, JetBrains Mono & Noto Sans Thai -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&family=Orbitron:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans Thai"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+            display: ['"Orbitron"', 'sans-serif'],
+          },
+          colors: {
+            cockpit: '#07090e',
+            panel: '#0e131d',
+            panelborder: '#1c2536',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --accent-primary: #06b6d4; /* Default NORMAL: Cyan */
+      --accent-secondary: #3b82f6;
+      --accent-glow: rgba(6, 182, 212, 0.35);
+      --accent-bg-soft: rgba(6, 182, 212, 0.12);
+    }
+
+    /* Drive Mode Theme Variables */
+    body.mode-eco {
+      --accent-primary: #10b981;
+      --accent-secondary: #34d399;
+      --accent-glow: rgba(16, 185, 129, 0.35);
+      --accent-bg-soft: rgba(16, 185, 129, 0.12);
+    }
+    body.mode-normal {
+      --accent-primary: #06b6d4;
+      --accent-secondary: #3b82f6;
+      --accent-glow: rgba(6, 182, 212, 0.35);
+      --accent-bg-soft: rgba(6, 182, 212, 0.12);
+    }
+    body.mode-sport {
+      --accent-primary: #f43f5e;
+      --accent-secondary: #f97316;
+      --accent-glow: rgba(244, 63, 94, 0.4);
+      --accent-bg-soft: rgba(244, 63, 94, 0.14);
+    }
+
+    .accent-text { color: var(--accent-primary); transition: color 0.35s ease; }
+    .accent-border { border-color: var(--accent-primary); transition: border-color 0.35s ease; }
+    .accent-bg { background-color: var(--accent-primary); transition: background-color 0.35s ease; }
+    .accent-bg-soft { background-color: var(--accent-bg-soft); transition: background-color 0.35s ease; }
+    .accent-shadow { box-shadow: 0 0 24px var(--accent-glow); transition: box-shadow 0.35s ease; }
+
+    /* Carbon-like subtle grid background */
+    .cockpit-bg {
+      background-color: #07090e;
+      background-image: 
+        radial-gradient(circle at 50% 0%, var(--accent-bg-soft), transparent 55%),
+        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 28px 28px, 28px 28px;
+    }
+
+    /* Custom Range Sliders for Pedal Controls */
+    input[type="range"].pedal-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].pedal-slider::-webkit-slider-runnable-track {
+      height: 10px;
+      border-radius: 999px;
+      background: #172033;
+      border: 1px solid #26334d;
+    }
+    input[type="range"].pedal-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 22px;
+      width: 22px;
+      border-radius: 50%;
+      background: var(--accent-primary);
+      box-shadow: 0 0 12px var(--accent-glow);
+      margin-top: -7px;
+      border: 2px solid #ffffff;
+    }
+    input[type="range"].brake-slider::-webkit-slider-thumb {
+      background: #ef4444;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.5);
+    }
+
+    /* Pulse animations */
+    @keyframes radarSweep {
+      0% { opacity: 0.25; transform: translateY(8px); }
+      50% { opacity: 0.75; transform: translateY(0px); }
+      100% { opacity: 0.25; transform: translateY(8px); }
+    }
+    .adas-wave {
+      animation: radarSweep 2.4s infinite ease-in-out;
+    }
+
+    @keyframes warnBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    .blink-warning {
+      animation: warnBlink 1s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="cockpit-bg mode-normal text-slate-100 min-h-screen antialiased selection:bg-cyan-500/30">
+
+  <!-- Toast Notification Container (No alert() used) -->
+  <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Main Widescreen Cockpit Container -->
+  <div class="max-w-[1440px] mx-auto px-3 sm:px-6 py-3 sm:py-5 space-y-4">
+
+    <!-- 1. TOP HEAD-UNIT STATUS BAR -->
+    <header class="bg-panel/90 border border-panelborder rounded-2xl px-4 py-3 backdrop-blur-md shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        
+        <!-- Left: Vehicle Identity & Telemetry Link -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl accent-bg-soft border accent-border flex items-center justify-center accent-text">
+            <i data-lucide="gauge" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-display font-bold text-sm sm:text-base tracking-wider uppercase">AUTOPULSE OS</span>
+              <span id="vehicle-link" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                WAITING FOR VEHICLE
+              </span>
+            </div>
+            <p id="vehicle-identity" class="text-xs text-slate-400">รอข้อมูลจากรถผ่าน Android Auto</p>
+          </div>
+        </div>
+
+        <!-- Center: Drive Mode Selector (ECO / NORMAL / SPORT) -->
+        <div class="flex items-center bg-slate-950/90 p-1 rounded-xl border border-slate-800">
+          <button onclick="setDriveMode('eco')" id="btn-mode-eco"
+            class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-display font-semibold tracking-wider text-slate-400 hover:text-emerald-400 transition">
+            ECO
+          </button>
+          <button onclick="setDriveMode('normal')" id="btn-mode-normal"
+            class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-display font-semibold tracking-wider bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 transition">
+            NORMAL
+          </button>
+          <button onclick="setDriveMode('sport')" id="btn-mode-sport"
+            class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-display font-semibold tracking-wider text-slate-400 hover:text-rose-400 transition">
+            SPORT+
+          </button>
+        </div>
+
+        <!-- Right: Environment, Connectivity & Ignition Toggle -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- Ambient Temp & Clock -->
+          <div class="hidden md:flex items-center gap-3 px-3 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs font-mono">
+            <span class="flex items-center gap-1 text-amber-400">
+              <i data-lucide="thermometer-sun" class="w-3.5 h-3.5"></i>
+              <span id="ambient-temp">—</span>
+            </span>
+            <span class="text-slate-600">|</span>
+            <span class="flex items-center gap-1 text-cyan-400">
+              <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
+              GPS 5G
+            </span>
+            <span class="text-slate-600">|</span>
+            <span id="cockpit-clock" class="text-slate-200 font-semibold">14:22</span>
+          </div>
+
+          <!-- Cruise Control Toggle -->
+          <button id="btn-cruise" onclick="toggleCruiseControl()"
+            class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition active:scale-95"
+            title="ระบบควบคุมความเร็วอัตโนมัติ (Adaptive Cruise Control)">
+            <i data-lucide="compass" class="w-4 h-4"></i>
+            <span class="hidden sm:inline" id="cruise-label">ACC: OFF</span>
+          </button>
+
+          <!-- Engine Start / Stop Button -->
+          <button id="btn-engine" onclick="toggleEngine()"
+            class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-display font-bold tracking-wider bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/40 shadow-sm transition active:scale-95">
+            <i data-lucide="power" class="w-4 h-4"></i>
+            <span id="engine-label">ENGINE ON</span>
+          </button>
+        </div>
+
+      </div>
+    </header>
+
+    <!-- 2. MAIN DIGITAL INSTRUMENT CLUSTER (3-Column Cockpit Grid) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+      <!-- LEFT & CENTER CLUSTER: SPEEDOMETER + CAR ADAS/TPMS + TACHOMETER (8 Cols on LG) -->
+      <div class="lg:col-span-8 bg-panel/95 border border-panelborder rounded-3xl p-4 sm:p-6 shadow-xl relative overflow-hidden flex flex-col justify-between">
+        
+        <!-- Top Cluster Warning & Indicator Strip -->
+        <div class="flex items-center justify-between px-2 pb-3 border-b border-slate-800/80 text-xs">
+          <div class="flex items-center gap-3">
+            <span id="ind-seatbelt" class="text-emerald-400 flex items-center gap-1" title="เข็มขัดนิรภัย">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+              <span class="hidden sm:inline">เข็มขัด —</span>
+            </span>
+            <span id="ind-headlight" class="text-cyan-400 flex items-center gap-1" title="ไฟหน้าอัตโนมัติ">
+              <i data-lucide="sun" class="w-4 h-4"></i>
+              <span class="hidden sm:inline">ไฟหน้า —</span>
+            </span>
+            <span id="ind-tpms-warn" class="hidden text-amber-400 font-semibold flex items-center gap-1 blink-warning">
+              <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+              <span>TPMS ลมยางต่ำ!</span>
+            </span>
+          </div>
+
+          <!-- Gear Selector Display (P R N D1-D6) -->
+          <div class="flex items-center gap-1.5 sm:gap-2.5 font-display text-xs sm:text-sm font-bold bg-slate-950/90 px-3 py-1 rounded-xl border border-slate-800">
+            <span id="gear-P" class="text-slate-600 transition">P</span>
+            <span id="gear-R" class="text-slate-600 transition">R</span>
+            <span id="gear-N" class="text-slate-600 transition">N</span>
+            <span id="gear-D" class="accent-text scale-110 transition">D<span id="gear-num" class="text-xs ml-0.5">3</span></span>
+          </div>
+
+          <div class="flex items-center gap-2 font-mono text-slate-400">
+            <span class="text-[11px]">RANGE</span>
+            <span id="fuel-range-top" class="text-slate-100 font-semibold">468 km</span>
+          </div>
+        </div>
+
+        <!-- Middle: Gauges + Center Vehicle Silhouette -->
+        <div class="grid grid-cols-1 md:grid-cols-12 items-center gap-4 my-auto py-3">
+          
+          <!-- SPEEDOMETER GAUGE (4 Cols) -->
+          <div class="md:col-span-4 flex flex-col items-center justify-center relative">
+            <div class="relative w-52 h-52 sm:w-56 sm:h-56">
+              <canvas id="speed-canvas" class="w-full h-full block"></canvas>
+              <!-- Center Digital Speed Readout -->
+              <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pt-2">
+                <span id="speed-value" class="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-white">68</span>
+                <span class="text-[11px] font-display tracking-widest text-slate-400 mt-1">KM/H</span>
+                <span id="speed-limit-badge" class="mt-2 px-2 py-0.5 rounded-full text-[10px] font-mono bg-slate-900 border border-slate-700 text-slate-300">
+                  LIMIT 90
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- CENTER CAR SILHOUETTE & TPMS / DOOR STATUS (4 Cols) -->
+          <div class="md:col-span-4 flex flex-col items-center justify-center bg-slate-950/60 border border-slate-800/80 rounded-2xl p-3 relative">
+            <div class="w-full flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1">
+              <span>ADAS / TPMS LIVE</span>
+              <button onclick="toggleLowTireSimulation()" class="text-amber-400 hover:underline">จำลองยางอ่อน</button>
+            </div>
+
+            <!-- 4-Wheel TPMS + Top-Down Car Vector -->
+            <div class="relative w-full h-48 flex items-center justify-center">
+              
+              <!-- Front Left Tire (FL) -->
+              <div id="tpms-fl" class="absolute left-1 top-5 bg-slate-900/95 border border-slate-700/80 rounded-lg px-2 py-1 text-left transition">
+                <div class="text-[9px] text-slate-400 font-mono">FL หน้าซ้าย</div>
+                <div class="text-xs font-mono font-bold text-emerald-400"><span id="psi-fl">34.2</span> <span class="text-[9px]">PSI</span></div>
+                <div class="text-[10px] font-mono text-slate-400"><span id="temp-fl">36</span>°C</div>
+              </div>
+
+              <!-- Front Right Tire (FR) -->
+              <div id="tpms-fr" class="absolute right-1 top-5 bg-slate-900/95 border border-slate-700/80 rounded-lg px-2 py-1 text-right transition">
+                <div class="text-[9px] text-slate-400 font-mono">FR หน้าขวา</div>
+                <div class="text-xs font-mono font-bold text-emerald-400"><span id="psi-fr">34.5</span> <span class="text-[9px]">PSI</span></div>
+                <div class="text-[10px] font-mono text-slate-400"><span id="temp-fr">37</span>°C</div>
+              </div>
+
+              <!-- Rear Left Tire (RL) -->
+              <div id="tpms-rl" class="absolute left-1 bottom-4 bg-slate-900/95 border border-slate-700/80 rounded-lg px-2 py-1 text-left transition">
+                <div class="text-[9px] text-slate-400 font-mono">RL หลังซ้าย</div>
+                <div class="text-xs font-mono font-bold text-emerald-400"><span id="psi-rl">33.8</span> <span class="text-[9px]">PSI</span></div>
+                <div class="text-[10px] font-mono text-slate-400"><span id="temp-rl">35</span>°C</div>
+              </div>
+
+              <!-- Rear Right Tire (RR) -->
+              <div id="tpms-rr" class="absolute right-1 bottom-4 bg-slate-900/95 border border-slate-700/80 rounded-lg px-2 py-1 text-right transition">
+                <div class="text-[9px] text-slate-400 font-mono">RR หลังขวา</div>
+                <div class="text-xs font-mono font-bold text-emerald-400"><span id="psi-rr">34.0</span> <span class="text-[9px]">PSI</span></div>
+                <div class="text-[10px] font-mono text-slate-400"><span id="temp-rr">35</span>°C</div>
+              </div>
+
+              <!-- Top-Down Car SVG Illustration -->
+              <svg viewBox="0 0 120 220" class="w-24 h-44 drop-shadow-[0_0_12px_rgba(6,182,212,0.2)]">
+                <!-- ADAS Forward Radar Waves -->
+                <path d="M 35 16 Q 60 4 85 16" fill="none" stroke="var(--accent-primary)" stroke-width="2" stroke-linecap="round" class="adas-wave"/>
+                <path d="M 43 23 Q 60 14 77 23" fill="none" stroke="var(--accent-primary)" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
+
+                <!-- Tires -->
+                <rect x="24" y="48" width="8" height="26" rx="3" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+                <rect x="88" y="48" width="8" height="26" rx="3" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+                <rect x="24" y="144" width="8" height="26" rx="3" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+                <rect x="88" y="144" width="8" height="26" rx="3" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+
+                <!-- Car Chassis Body -->
+                <path d="M 36 35 C 36 25, 84 25, 84 35 L 88 65 L 88 165 C 88 182, 82 190, 60 190 C 38 190, 32 182, 32 165 L 32 65 Z"
+                      fill="#0f172a" stroke="var(--accent-primary)" stroke-width="2"/>
+
+                <!-- Windshield -->
+                <path d="M 39 65 L 81 65 L 77 86 L 43 86 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="1" opacity="0.8"/>
+                <!-- Roof -->
+                <rect x="43" y="90" width="34" height="52" rx="6" fill="#090d16" stroke="#334155" stroke-width="1"/>
+                <!-- Rear Window -->
+                <path d="M 43 146 L 77 146 L 80 164 L 40 164 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="1" opacity="0.7"/>
+
+                <!-- Headlights -->
+                <path d="M 36 33 L 46 30" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+                <path d="M 84 33 L 74 30" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+
+                <!-- Taillights -->
+                <path d="M 36 184 L 48 187" stroke="#f43f5e" stroke-width="3" stroke-linecap="round"/>
+                <path d="M 84 184 L 72 187" stroke="#f43f5e" stroke-width="3" stroke-linecap="round"/>
+
+                <!-- Door Ajar Highlight (Dynamic) -->
+                <line id="door-fl-line" x1="31" y1="75" x2="31" y2="115" stroke="#10b981" stroke-width="2.5" stroke-linecap="round"/>
+                <line id="door-fr-line" x1="89" y1="75" x2="89" y2="115" stroke="#10b981" stroke-width="2.5" stroke-linecap="round"/>
+              </svg>
+            </div>
+
+            <!-- Door & Battery Mini Bar -->
+            <div class="w-full flex items-center justify-between pt-2 border-t border-slate-800/80 text-[11px] font-mono">
+              <button onclick="toggleDoorSimulation()" id="door-status-btn" class="text-emerald-400 hover:underline flex items-center gap-1">
+                <i data-lucide="door-closed" class="w-3.5 h-3.5"></i>
+                <span>ประตู: ปิดสนิท</span>
+              </button>
+              <span class="text-cyan-400 font-semibold" id="center-volt-badge">14.2V ALT</span>
+            </div>
+          </div>
+
+          <!-- TACHOMETER (RPM) GAUGE (4 Cols) -->
+          <div class="md:col-span-4 flex flex-col items-center justify-center relative">
+            <div class="relative w-52 h-52 sm:w-56 sm:h-56">
+              <canvas id="rpm-canvas" class="w-full h-full block"></canvas>
+              <!-- Center Digital RPM Readout -->
+              <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pt-2">
+                <span id="rpm-value" class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white">2,450</span>
+                <span class="text-[11px] font-display tracking-widest text-slate-400 mt-1">RPM x1000</span>
+                <span id="boost-mini-badge" class="mt-2 px-2 py-0.5 rounded-full text-[10px] font-mono accent-bg-soft accent-text border accent-border">
+                  BOOST +0.45 bar
+                </span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Bottom Cluster Bar: Fuel Level, Odometer & Trip Computer -->
+        <div class="pt-3 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-12 items-center gap-3 text-xs">
+          <!-- Fuel Bar (5 Cols) -->
+          <div class="sm:col-span-5 flex items-center gap-2.5">
+            <i data-lucide="fuel" class="w-4 h-4 text-amber-400 shrink-0"></i>
+            <div class="w-full">
+              <div class="flex justify-between font-mono text-[11px] mb-1">
+                <span class="text-slate-400">FUEL LEVEL</span>
+                <span id="fuel-pct-text" class="text-slate-200 font-semibold">74% (44.4 L)</span>
+              </div>
+              <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                <div id="fuel-bar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 rounded-full" style="width: 74%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Odometer & Trip Stats (7 Cols) -->
+          <div class="sm:col-span-7 flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-5 font-mono text-[11px]">
+            <div>
+              <span class="text-slate-500 block">ODO</span>
+              <span id="odo-text" class="text-slate-200 font-semibold">42,819 km</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">TRIP A</span>
+              <span id="trip-text" class="text-slate-200 font-semibold">128.4 km</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">AVG CONS.</span>
+              <span id="avg-cons-text" class="text-emerald-400 font-semibold">14.8 km/L</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">TIME</span>
+              <span id="drive-time-text" class="text-slate-200 font-semibold">01:42</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT PANEL: OBD2 ENGINE & FLUID TELEMETRY (4 Cols on LG) -->
+      <div class="lg:col-span-4 bg-panel/95 border border-panelborder rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col justify-between space-y-4">
+        
+        <div class="flex items-center justify-between border-b border-slate-800/80 pb-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="activity" class="w-4 h-4 accent-text"></i>
+            <h2 class="font-display text-xs sm:text-sm font-bold tracking-wider uppercase">OBD2 LIVE SENSORS</h2>
+          </div>
+          <button onclick="openDtcModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition">
+            <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
+            <span>DTC: 0 Faults</span>
+          </button>
+        </div>
+
+        <!-- 6 Sensor Telemetry Cards Grid -->
+        <div class="grid grid-cols-2 gap-3 my-auto">
+          
+          <!-- 1. Coolant Temp -->
+          <div class="bg-slate-950/75 border border-slate-800/90 rounded-2xl p-3">
+            <div class="flex items-center justify-between text-slate-400 text-[11px] mb-1">
+              <span>หม้อน้ำ (Coolant)</span>
+              <i data-lucide="thermometer" class="w-3.5 h-3.5 text-cyan-400"></i>
+            </div>
+            <div class="flex items-baseline justify-between">
+              <span id="obd-coolant" class="font-mono text-xl font-bold text-slate-100">89°C</span>
+              <span class="text-[10px] font-mono text-emerald-400">NORMAL</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-900 rounded-full mt-2 overflow-hidden">
+              <div id="bar-coolant" class="h-full bg-cyan-400 transition-all duration-300" style="width: 68%;"></div>
+            </div>
+          </div>
+
+          <!-- 2. Engine Oil Temp -->
+          <div class="bg-slate-950/75 border border-slate-800/90 rounded-2xl p-3">
+            <div class="flex items-center justify-between text-slate-400 text-[11px] mb-1">
+              <span>น้ำมันเครื่อง (Oil)</span>
+              <i data-lucide="droplet" class="w-3.5 h-3.5 text-amber-400"></i>
+            </div>
+            <div class="flex items-baseline justify-between">
+              <span id="obd-oil" class="font-mono text-xl font-bold text-slate-100">96°C</span>
+              <span class="text-[10px] font-mono text-emerald-400">OPTIMAL</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-900 rounded-full mt-2 overflow-hidden">
+              <div id="bar-oil" class="h-full bg-amber-400 transition-all duration-300" style="width: 72%;"></div>
+            </div>
+          </div>
+
+          <!-- 3. Turbo Boost Pressure -->
+          <div class="bg-slate-950/75 border border-slate-800/90 rounded-2xl p-3">
+            <div class="flex items-center justify-between text-slate-400 text-[11px] mb-1">
+              <span>บูสต์เทอร์โบ (Boost)</span>
+              <i data-lucide="wind" class="w-3.5 h-3.5 accent-text"></i>
+            </div>
+            <div class="flex items-baseline justify-between">
+              <span id="obd-boost" class="font-mono text-xl font-bold accent-text">+0.45</span>
+              <span class="text-[10px] font-mono text-slate-400">BAR</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-900 rounded-full mt-2 overflow-hidden">
+              <div id="bar-boost" class="h-full accent-bg transition-all duration-200" style="width: 45%;"></div>
+            </div>
+          </div>
+
+          <!-- 4. Throttle Position (TPS) -->
+          <div class="bg-slate-950/75 border border-slate-800/90 rounded-2xl p-3">
+            <div class="flex items-center justify-between text-slate-400 text-[11px] mb-1">
+              <span>ลิ้นปีกผีเสื้อ (TPS)</span>
+              <i data-lucide="sliders" class="w-3.5 h-3.5 text-purple-400"></i>
+            </div>
+            <div class="flex items-baseline justify-between">
+              <span id="obd-tps" class="font-mono text-xl font-bold text-slate-100">24%</span>
+              <span class="text-[10px] font-mono text-slate-400">OPEN</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-900 rounded-full mt-2 overflow-hidden">
+              <div id="bar-tps" class="h-full bg-purple-400 transition-all duration-200" style="width: 24%;"></div>
+            </div>
+          </div>
+
+          <!-- 5. Intake Air Temp (IAT) -->
+          <div class="bg-slate-950/75 border border-slate-800/90 rounded-2xl p-3">
+            <div class="flex items-center justify-between text-slate-400 text-[11px] mb-1">
+              <span>ไอดี (Intake IAT)</span>
+              <i data-lucide="fan" class="w-3.5 h-3.5 text-sky-400"></i>
+            </div>
+            <div class="flex items-baseline justify-between">
+              <span id="obd-iat" class="font-mono text-xl font-bold text-slate-100">38°C</span>
+              <span class="text-[10px] font-mono text-sky-400">MAF 18g/s</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-900 rounded-full mt-2 overflow-hidden">
+              <div id="bar-iat" class="h-full bg-sky-400 transition-all duration-300" style="width: 42%;"></div>
+            </div>
+          </div>
+
+          <!-- 6. Battery / Alternator Voltage -->
+          <div class="bg-slate-950/75 border border-slate-800/90 rounded-2xl p-3">
+            <div class="flex items-center justify-between text-slate-400 text-[11px] mb-1">
+              <span>แรงดันไฟ (Battery)</span>
+              <i data-lucide="zap" class="w-3.5 h-3.5 text-emerald-400"></i>
+            </div>
+            <div class="flex items-baseline justify-between">
+              <span id="obd-volt" class="font-mono text-xl font-bold text-emerald-400">14.2V</span>
+              <span id="obd-volt-state" class="text-[10px] font-mono text-emerald-400">CHARGING</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-900 rounded-full mt-2 overflow-hidden">
+              <div id="bar-volt" class="h-full bg-emerald-400 transition-all duration-300" style="width: 85%;"></div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Mini Real-time Boost & RPM Sparkline Canvas -->
+        <div class="bg-slate-950/80 border border-slate-800/90 rounded-2xl p-3">
+          <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1.5">
+            <span>ข้อมูลเครื่องยนต์เพิ่มเติม (เมื่อรถรองรับ)</span>
+            <span id="engine-load-pct" class="accent-text font-semibold">LOAD 42%</span>
+          </div>
+          <div class="w-full h-16">
+            <canvas id="telemetry-sparkline" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- 3. INTERACTIVE DRIVING SIMULATOR & QUICK CONTROLS BAR -->
+    <section id="simulator-panel" class="bg-panel/90 border border-panelborder rounded-2xl p-4 sm:p-5 shadow-lg">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        
+        <!-- Simulator Mode Header & Auto-Pilot Toggle -->
+        <div class="flex items-center justify-between lg:justify-start gap-4">
+          <div>
+            <h3 class="font-display text-xs sm:text-sm font-bold tracking-wider uppercase flex items-center gap-2">
+              <i data-lucide="gamepad-2" class="w-4 h-4 accent-text"></i>
+              แผงจำลองการขับขี่ (Interactive Driving Simulator)
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">ทดลองเหยียบคันเร่ง/เบรก หรือเปิดโหมดวิ่งอัตโนมัติเพื่อดูการทำงานของเกียร์และ OBD2</p>
+          </div>
+
+          <button id="btn-autodrive" onclick="toggleAutoDrive()"
+            class="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold accent-bg-soft accent-text border accent-border transition active:scale-95">
+            <i id="autodrive-icon" data-lucide="pause" class="w-3.5 h-3.5"></i>
+            <span id="autodrive-text">Auto-Drive: ON</span>
+          </button>
+        </div>
+
+        <!-- Pedal Sliders (Throttle & Brake) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1 max-w-2xl">
+          <!-- Accelerator Pedal -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-2.5">
+            <div class="flex justify-between text-xs font-mono mb-1.5">
+              <span class="text-slate-300 flex items-center gap-1.5">
+                <i data-lucide="arrow-up-circle" class="w-3.5 h-3.5 accent-text"></i>
+                คันเร่ง (Accelerator)
+              </span>
+              <span id="throttle-slider-val" class="accent-text font-bold">24%</span>
+            </div>
+            <input id="throttle-slider" type="range" min="0" max="100" value="24"
+              oninput="onManualPedalInput()"
+              class="w-full pedal-slider" />
+          </div>
+
+          <!-- Brake Pedal -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-2.5">
+            <div class="flex justify-between text-xs font-mono mb-1.5">
+              <span class="text-slate-300 flex items-center gap-1.5">
+                <i data-lucide="octagon" class="w-3.5 h-3.5 text-rose-500"></i>
+                เบรก (Brake Pedal)
+              </span>
+              <span id="brake-slider-val" class="text-rose-400 font-bold">0%</span>
+            </div>
+            <input id="brake-slider" type="range" min="0" max="100" value="0"
+              oninput="onManualPedalInput()"
+              class="w-full pedal-slider brake-slider" />
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </div>
+
+  <!-- DIAGNOSTIC TROUBLE CODES (DTC) MODAL -->
+  <div id="dtc-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-panel border border-panelborder rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <i data-lucide="cpu" class="w-5 h-5 accent-text"></i>
+          <h3 class="font-display text-sm sm:text-base font-bold uppercase tracking-wider">OBD-II ECU Fault Scanner</h3>
+        </div>
+        <button onclick="closeDtcModal()" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="dtc-scan-body" class="space-y-3 text-xs sm:text-sm">
+        <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-3">
+          <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400 shrink-0 mt-0.5"></i>
+          <div>
+            <p class="font-semibold text-emerald-300">ไม่พบรหัสข้อผิดพลาด (0 Diagnostic Trouble Codes)</p>
+            <p class="text-xs text-slate-400 mt-1">ระบบ ECU เครื่องยนต์, เกียร์อัตโนมัติ, ABS และถุงลมนิรภัย ทำงานปกติสมบูรณ์ (MIL Status: OFF)</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 font-mono text-xs">
+          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex justify-between">
+            <span class="text-slate-400">Misfire Monitor</span>
+            <span class="text-emerald-400">READY</span>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex justify-between">
+            <span class="text-slate-400">Fuel System</span>
+            <span class="text-emerald-400">READY</span>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex justify-between">
+            <span class="text-slate-400">Catalyst & O2</span>
+            <span class="text-emerald-400">READY</span>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex justify-between">
+            <span class="text-slate-400">Boost Control</span>
+            <span class="text-emerald-400">READY</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="simulateDtcScan()" class="px-4 py-2 rounded-xl text-xs font-semibold accent-bg-soft accent-text border accent-border hover:opacity-90 transition">
+          สแกน ECU ซ้ำ (Re-Scan)
+        </button>
+        <button onclick="closeDtcModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+          ปิดหน้าต่าง
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Automotive Telemetry & Gauge Script -->
+  <script>
+    if (window.lucide) lucide.createIcons();
+
+    // Values are populated only from Android Auto vehicle sensors.
+    const carState = {
+      driveMode: 'normal',
+      speed: null, rpm: null, gear: null,
+      fuelPct: null, odometer: null, tripA: null,
+      loadHistory: []
+    };
+
+    const showValue = (value, suffix = '') =>
+      value === undefined || value === null || value === '' ? '—' : String(value) + suffix;
+    const setText = (id, value, suffix = '') => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = showValue(value, suffix);
+    };
+
+    // Called by the native Mereview WebView whenever AAP vehicle data changes.
+    window.mereviewSetVehicleData = function(data) {
+      data = data || {};
+      const connected = data.connected === true;
+      setText('vehicle-link', connected ? 'AAP SENSOR LINK' : 'WAITING FOR VEHICLE');
+      setText('vehicle-identity', data.model || 'ยังไม่มีข้อมูลรุ่นรถ');
+      setText('ambient-temp', data.outside_temperature_c, '°C');
+
+      carState.speed = Number.isFinite(data.speed_kmh) ? data.speed_kmh : null;
+      carState.rpm = Number.isFinite(data.engine_rpm) ? data.engine_rpm : null;
+      carState.odometer = Number.isFinite(data.odometer_km) ? data.odometer_km : null;
+      carState.tripA = Number.isFinite(data.trip_km) ? data.trip_km : null;
+      carState.fuelPct = Number.isFinite(data.fuel_percent) ? data.fuel_percent : (Number.isFinite(data.battery_percent) ? data.battery_percent : null);
+
+      setText('speed-value', carState.speed === null ? null : Math.round(carState.speed));
+      setText('rpm-value', carState.rpm === null ? null : Math.round(carState.rpm).toLocaleString());
+      setText('odo-text', carState.odometer === null ? null : carState.odometer.toFixed(1) + ' km');
+      setText('trip-text', carState.tripA === null ? null : carState.tripA.toFixed(1) + ' km');
+      setText('fuel-pct-text', carState.fuelPct === null ? null : carState.fuelPct + '%');
+      setText('fuel-range-top', data.range_km, ' km');
+      setText('speed-limit-badge', null);
+      const fuelBar = document.getElementById('fuel-bar');
+      if (fuelBar) fuelBar.style.width = carState.fuelPct === null ? '0%' : Math.max(0, Math.min(100, carState.fuelPct)) + '%';
+
+      const gear = String(data.gear || '').toLowerCase();
+      const gearMap = {park:'gear-P', reverse:'gear-R', neutral:'gear-N', drive:'gear-D'};
+      const activeGear = gearMap[gear] || (gear.startsWith('gear ') ? 'gear-D' : null);
+      ['gear-P','gear-R','gear-N','gear-D'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.className = (id === activeGear ? 'accent-text scale-110 transition' : 'text-slate-600 transition');
+      });
+      setText('gear-num', gear.startsWith('gear ') ? gear.substring(5) : '');
+
+      const tyres = Array.isArray(data.tyre_pressures_kpa) ? data.tyre_pressures_kpa : [];
+      ['fl','fr','rl','rr'].forEach((corner, i) => {
+        const psi = tyres[i] == null ? null : (tyres[i] / 6.894757).toFixed(1);
+        setText('psi-' + corner, psi);
+        setText('temp-' + corner, null);
+      });
+      const tpmsWarning = document.getElementById('ind-tpms-warn');
+      if (tpmsWarning) tpmsWarning.classList.add('hidden');
+
+      setText('obd-coolant', null);
+      setText('obd-oil', null);
+      setText('obd-boost', null);
+      setText('obd-tps', null);
+      setText('obd-iat', null);
+      setText('obd-volt', null);
+      setText('obd-volt-state', null);
+      setText('center-volt-badge', null);
+      setText('boost-mini-badge', null);
+      setText('engine-load-pct', 'LOAD —');
+      setText('avg-cons-text', null);
+      setText('drive-time-text', null);
+      ['bar-coolant','bar-oil','bar-boost','bar-tps','bar-iat','bar-volt'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.width = '0%';
+      });
+
+      const headlight = document.getElementById('ind-headlight');
+      if (headlight) headlight.textContent = data.headlights ? 'ไฟหน้า ' + data.headlights : 'ไฟหน้า —';
+      const doors = Array.isArray(data.open) ? data.open : [];
+      setText('door-status-btn', doors.length ? 'เปิด: ' + doors.join(', ') : (connected ? 'ประตู/ฝาปิด —' : 'รอข้อมูลประตู'));
+      setText('cruise-label', data.cruise_control === true ? 'ACC: ON' : 'ACC: —');
+      setText('engine-label', null);
+
+      drawAllGauges();
+    };
+
+    // Drive Mode Configurations
+    const driveModes = {
+      eco: {
+        color: '#10b981',
+        secondary: '#34d399',
+        shiftRpm: 2400,
+        maxBoost: 0.95,
+        accelFactor: 0.65,
+        label: 'ECO MODE — ประหยัดพลังงานสูงสุด'
+      },
+      normal: {
+        color: '#06b6d4',
+        secondary: '#3b82f6',
+        shiftRpm: 3400,
+        maxBoost: 1.35,
+        accelFactor: 1.0,
+        label: 'NORMAL MODE — สมดุลการขับขี่'
+      },
+      sport: {
+        color: '#f43f5e',
+        secondary: '#f97316',
+        shiftRpm: 5600,
+        maxBoost: 1.75,
+        accelFactor: 1.45,
+        label: 'SPORT+ MODE — ตอบสนองคันเร่งและเทอร์โบเต็มพิกัด'
+      }
+    };
+
+    // Update Real-Time Clock
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const el = document.getElementById('cockpit-clock');
+      if (el) el.textContent = `${hh}:${mm}`;
+    }
+
+    // Set Drive Mode (ECO / NORMAL / SPORT)
+    function setDriveMode(mode) {
+      carState.driveMode = mode;
+      document.body.classList.remove('mode-eco', 'mode-normal', 'mode-sport');
+      document.body.classList.add(`mode-${mode}`);
+
+      // Update Button Active States
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.className = 'mode-btn px-3.5 py-1.5 rounded-lg text-xs font-display font-semibold tracking-wider text-slate-400 hover:text-white transition';
+      });
+
+      const activeBtn = document.getElementById(`btn-mode-${mode}`);
+      if (mode === 'eco') {
+        activeBtn.className = 'mode-btn px-3.5 py-1.5 rounded-lg text-xs font-display font-semibold tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 transition';
+      } else if (mode === 'normal') {
+        activeBtn.className = 'mode-btn px-3.5 py-1.5 rounded-lg text-xs font-display font-semibold tracking-wider bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 transition';
+      } else {
+        activeBtn.className = 'mode-btn px-3.5 py-1.5 rounded-lg text-xs font-display font-semibold tracking-wider bg-rose-500/20 text-rose-400 border border-rose-500/40 transition';
+      }
+
+      drawAllGauges();
+      showToast(driveModes[mode].label);
+    }
+
+    // Toggle Engine Start / Stop
+    function toggleEngine() {
+      carState.engineOn = !carState.engineOn;
+      const btn = document.getElementById('btn-engine');
+      const label = document.getElementById('engine-label');
+
+      if (carState.engineOn) {
+        label.textContent = 'ENGINE ON';
+        btn.className = 'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-display font-bold tracking-wider bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/40 shadow-sm transition active:scale-95';
+        carState.rpm = 850;
+        carState.batteryVolt = 14.2;
+        showToast('สตาร์ทเครื่องยนต์ (Engine Started) — Alternator 14.2V');
+      } else {
+        label.textContent = 'ENGINE OFF';
+        btn.className = 'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-display font-bold tracking-wider bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/40 shadow-sm transition active:scale-95';
+        carState.autoDrive = false;
+        carState.cruiseControl = false;
+        updateAutoDriveButton();
+        updateCruiseButton();
+        carState.throttle = 0;
+        document.getElementById('throttle-slider').value = 0;
+        document.getElementById('throttle-slider-val').textContent = '0%';
+        carState.batteryVolt = 12.6;
+        showToast('ดับเครื่องยนต์ (Accessory Mode) — Battery 12.6V');
+      }
+    }
+
+    // Toggle Cruise Control
+    function toggleCruiseControl() {
+      if (!carState.engineOn) {
+        showToast('กรุณาสตาร์ทเครื่องยนต์ก่อนเปิดใช้งาน Cruise Control');
+        return;
+      }
+      carState.cruiseControl = !carState.cruiseControl;
+      if (carState.cruiseControl) {
+        carState.cruiseTargetSpeed = Math.max(40, Math.round(carState.speed));
+        carState.autoDrive = false;
+        updateAutoDriveButton();
+        showToast(`เปิด Adaptive Cruise Control ล็อกความเร็วที่ ${carState.cruiseTargetSpeed} km/h`);
+      } else {
+        showToast('ปิดระบบ Cruise Control แล้ว');
+      }
+      updateCruiseButton();
+    }
+
+    function updateCruiseButton() {
+      const btn = document.getElementById('btn-cruise');
+      const label = document.getElementById('cruise-label');
+      if (carState.cruiseControl) {
+        label.textContent = `ACC: ${carState.cruiseTargetSpeed}`;
+        btn.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold accent-bg-soft accent-text border accent-border transition active:scale-95';
+      } else {
+        label.textContent = 'ACC: OFF';
+        btn.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition active:scale-95';
+      }
+    }
+
+    // Toggle Auto-Drive Simulation
+    function toggleAutoDrive() {
+      if (!carState.engineOn && !carState.autoDrive) {
+        toggleEngine();
+      }
+      carState.autoDrive = !carState.autoDrive;
+      if (carState.autoDrive) {
+        carState.cruiseControl = false;
+        updateCruiseButton();
+        showToast('เปิดโหมดจำลองการขับขี่อัตโนมัติ (Auto-Drive Simulation)');
+      } else {
+        showToast('สลับเป็นโหมดควบคุมคันเร่ง/เบรกด้วยตนเอง');
+      }
+      updateAutoDriveButton();
+    }
+
+    function updateAutoDriveButton() {
+      const text = document.getElementById('autodrive-text');
+      const icon = document.getElementById('autodrive-icon');
+      if (carState.autoDrive) {
+        text.textContent = 'Auto-Drive: ON';
+        icon.setAttribute('data-lucide', 'pause');
+      } else {
+        text.textContent = 'Auto-Drive: OFF';
+        icon.setAttribute('data-lucide', 'play');
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // Manual Pedal Input Handler
+    function onManualPedalInput() {
+      if (carState.autoDrive) {
+        carState.autoDrive = false;
+        updateAutoDriveButton();
+      }
+      if (carState.cruiseControl && Number(document.getElementById('brake-slider').value) > 0) {
+        carState.cruiseControl = false;
+        updateCruiseButton();
+      }
+      carState.throttle = Number(document.getElementById('throttle-slider').value);
+      carState.brake = Number(document.getElementById('brake-slider').value);
+
+      document.getElementById('throttle-slider-val').textContent = `${carState.throttle}%`;
+      document.getElementById('brake-slider-val').textContent = `${carState.brake}%`;
+    }
+
+    // Toggle Low Tire Pressure Warning Simulation
+    function toggleLowTireSimulation() {
+      carState.lowTireWarn = !carState.lowTireWarn;
+      const rlBox = document.getElementById('tpms-rl');
+      const psiRl = document.getElementById('psi-rl');
+      const warnBadge = document.getElementById('ind-tpms-warn');
+
+      if (carState.lowTireWarn) {
+        psiRl.textContent = '24.5';
+        psiRl.parentElement.className = 'text-xs font-mono font-bold text-amber-400';
+        rlBox.className = 'absolute left-1 bottom-4 bg-amber-950/90 border border-amber-500 rounded-lg px-2 py-1 text-left blink-warning';
+        warnBadge.classList.remove('hidden');
+        showToast('แจ้งเตือน TPMS: ลมยางล้อหลังซ้าย (RL) ต่ำกว่ามาตรฐาน (24.5 PSI)');
+      } else {
+        psiRl.textContent = '33.8';
+        psiRl.parentElement.className = 'text-xs font-mono font-bold text-emerald-400';
+        rlBox.className = 'absolute left-1 bottom-4 bg-slate-900/95 border border-slate-700/80 rounded-lg px-2 py-1 text-left transition';
+        warnBadge.classList.add('hidden');
+        showToast('รีเซ็ตค่าแรงดันลมยาง TPMS ปกติครบทั้ง 4 ล้อ');
+      }
+    }
+
+    // Toggle Door Ajar Simulation
+    function toggleDoorSimulation() {
+      carState.doorOpen = !carState.doorOpen;
+      const btn = document.getElementById('door-status-btn');
+      const doorLine = document.getElementById('door-fl-line');
+
+      if (carState.doorOpen) {
+        btn.innerHTML = `<i data-lucide="door-open" class="w-3.5 h-3.5"></i><span>ประตูหน้าซ้ายเปิด!</span>`;
+        btn.className = 'text-rose-400 font-semibold flex items-center gap-1 blink-warning';
+        doorLine.setAttribute('stroke', '#f43f5e');
+        doorLine.setAttribute('x1', '22');
+        showToast('คำเตือน: ประตูฝั่งคนขับ (FL) เปิดอยู่!');
+      } else {
+        btn.innerHTML = `<i data-lucide="door-closed" class="w-3.5 h-3.5"></i><span>ประตู: ปิดสนิท</span>`;
+        btn.className = 'text-emerald-400 hover:underline flex items-center gap-1';
+        doorLine.setAttribute('stroke', '#10b981');
+        doorLine.setAttribute('x1', '31');
+        showToast('ปิดประตูรถเรียบร้อยแล้ว');
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // DTC Modal Handlers
+    function openDtcModal() {
+      const modal = document.getElementById('dtc-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDtcModal() {
+      const modal = document.getElementById('dtc-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function simulateDtcScan() {
+      showToast('กำลังสแกนระบบ CAN-BUS และกล่อง ECU ทั้งหมด... ไม่พบข้อผิดพลาด (0 DTC)');
+    }
+
+    // Draw Circular Digital Gauge (Speedometer & Tachometer)
+    function drawCircularGauge(canvasId, value, maxVal, majorTicks, isRpm = false) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const parent = canvas.parentElement;
+      const dpr = window.devicePixelRatio || 1;
+      const size = parent.getBoundingClientRect().width;
+      if (size === 0) return;
+
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const cx = size / 2;
+      const cy = size / 2;
+      const radius = (size / 2) - 16;
+
+      // Arc angles: 135 deg (bottom-left) to 405 deg (bottom-right) -> 270 deg sweep
+      const startAngle = (135 * Math.PI) / 180;
+      const endAngle = (405 * Math.PI) / 180;
+      const totalSweep = endAngle - startAngle;
+
+      const modeCfg = driveModes[carState.driveMode];
+      const ratio = Number.isFinite(value) ? Math.max(0, Math.min(1, value / maxVal)) : 0;
+      const valueAngle = startAngle + ratio * totalSweep;
+
+      ctx.clearRect(0, 0, size, size);
+
+      // 1. Outer Subtle Ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius + 6, startAngle, endAngle);
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.6)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 2. Track Background Arc
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, startAngle, endAngle);
+      ctx.strokeStyle = '#141c2b';
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // 3. Redline Zone for RPM (above 6500 RPM)
+      if (isRpm) {
+        const redStart = startAngle + (6500 / maxVal) * totalSweep;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, redStart, endAngle);
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.35)';
+        ctx.lineWidth = 14;
+        ctx.lineCap = 'butt';
+        ctx.stroke();
+      }
+
+      // 4. Active Glowing Progress Arc
+      if (ratio > 0.005) {
+        const grad = ctx.createLinearGradient(0, size, size, 0);
+        grad.addColorStop(0, modeCfg.secondary);
+        grad.addColorStop(1, isRpm && value > 6500 ? '#f43f5e' : modeCfg.color);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, startAngle, valueAngle);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 14;
+        ctx.lineCap = 'round';
+        ctx.shadowColor = isRpm && value > 6500 ? 'rgba(244, 63, 94, 0.6)' : modeCfg.color;
+        ctx.shadowBlur = 14;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+
+      // 5. Tick Marks & Numbers
+      const totalSteps = majorTicks * 2;
+      for (let i = 0; i <= totalSteps; i++) {
+        const stepRatio = i / totalSteps;
+        const angle = startAngle + stepRatio * totalSweep;
+        const isMajor = i % 2 === 0;
+
+        const innerR = radius - (isMajor ? 18 : 13);
+        const outerR = radius - 8;
+
+        const x1 = cx + Math.cos(angle) * innerR;
+        const y1 = cy + Math.sin(angle) * innerR;
+        const x2 = cx + Math.cos(angle) * outerR;
+        const y2 = cy + Math.sin(angle) * outerR;
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = isMajor ? '#94a3b8' : '#334155';
+        ctx.lineWidth = isMajor ? 2 : 1.2;
+        ctx.stroke();
+
+        // Major Tick Labels
+        if (isMajor) {
+          const labelR = radius - 30;
+          const lx = cx + Math.cos(angle) * labelR;
+          const ly = cy + Math.sin(angle) * labelR;
+          const tickVal = isRpm ? Math.round((stepRatio * maxVal) / 1000) : Math.round(stepRatio * maxVal);
+
+          ctx.font = '600 10px "Orbitron", sans-serif';
+          ctx.fillStyle = (isRpm && tickVal >= 7) ? '#f43f5e' : '#64748b';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(tickVal.toString(), lx, ly);
+        }
+      }
+
+      // 6. Inner Dark Dial Circle
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius - 42, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10, 15, 25, 0.85)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.4)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Draw OBD2 Sparkline Trace
+    function drawTelemetrySparkline() {
+      const canvas = document.getElementById('telemetry-sparkline');
+      if (!canvas) return;
+      const parent = canvas.parentElement;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = parent.getBoundingClientRect();
+      if (rect.width === 0) return;
+
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const modeCfg = driveModes[carState.driveMode];
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Grid line
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+
+      if (carState.loadHistory.length < 2) return;
+      const stepX = w / (carState.loadHistory.length - 1);
+      ctx.beginPath();
+      carState.loadHistory.forEach((val, idx) => {
+        const x = idx * stepX;
+        const y = h - (val / 100) * (h - 8) - 4;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+
+      ctx.strokeStyle = modeCfg.color;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, modeCfg.color + '44');
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    function drawAllGauges() {
+      drawCircularGauge('speed-canvas', carState.speed, 240, 8, false);
+      drawCircularGauge('rpm-canvas', carState.rpm, 8000, 8, true);
+      drawTelemetrySparkline();
+    }
+
+    // Physics & Telemetry Simulation Step (Runs every 120ms)
+    function simulationTick() {
+      const modeCfg = driveModes[carState.driveMode];
+
+      if (!carState.engineOn) {
+        // Engine OFF coasting down
+        carState.rpm = Math.max(0, carState.rpm - 250);
+        carState.speed = Math.max(0, carState.speed - 1.2);
+        carState.boost = 0.0;
+        carState.batteryVolt = 12.6;
+      } else {
+        // Auto-Drive or Cruise Control logic
+        if (carState.autoDrive) {
+          carState.autoPhase += 0.04;
+          const wave = Math.sin(carState.autoPhase) * 35 + Math.sin(carState.autoPhase * 0.4) * 20;
+          carState.throttle = Math.max(8, Math.min(88, Math.round(36 + wave)));
+          carState.brake = carState.throttle < 14 ? 22 : 0;
+
+          document.getElementById('throttle-slider').value = carState.throttle;
+          document.getElementById('throttle-slider-val').textContent = `${carState.throttle}%`;
+          document.getElementById('brake-slider').value = carState.brake;
+          document.getElementById('brake-slider-val').textContent = `${carState.brake}%`;
+        } else if (carState.cruiseControl) {
+          const diff = carState.cruiseTargetSpeed - carState.speed;
+          carState.throttle = Math.max(0, Math.min(75, Math.round(22 + diff * 3.5)));
+          carState.brake = diff < -4 ? Math.min(40, Math.round(Math.abs(diff) * 3)) : 0;
+          document.getElementById('throttle-slider').value = carState.throttle;
+          document.getElementById('throttle-slider-val').textContent = `${carState.throttle}%`;
+        }
+
+        // Speed calculation
+        const accel = (carState.throttle / 100) * 1.65 * modeCfg.accelFactor;
+        const decel = (carState.brake / 100) * 3.2 + 0.22 + (carState.speed * 0.004);
+        carState.speed = Math.max(0, Math.min(240, carState.speed + accel - decel));
+
+        // 6-Speed Automatic Transmission Gear Ratio Logic
+        let gearNum = 1;
+        if (carState.speed < 22) gearNum = 1;
+        else if (carState.speed < 44) gearNum = 2;
+        else if (carState.speed < 68) gearNum = 3;
+        else if (carState.speed < 96) gearNum = 4;
+        else if (carState.speed < 132) gearNum = 5;
+        else gearNum = 6;
+
+        // Sport mode holds lower gear longer
+        if (carState.driveMode === 'sport' && gearNum > 1 && carState.throttle > 45) {
+          gearNum = Math.max(1, gearNum - 1);
+        }
+
+        const gearRatios = [0, 3.8, 2.4, 1.65, 1.22, 0.96, 0.78];
+        const baseRpm = 820 + (carState.speed * 36 * gearRatios[gearNum]) + (carState.throttle * 14);
+        carState.rpm = Math.max(800, Math.min(7600, Math.round(carState.rpm + (baseRpm - carState.rpm) * 0.25)));
+
+        // Update Gear Display
+        const gearP = document.getElementById('gear-P');
+        const gearN = document.getElementById('gear-N');
+        const gearD = document.getElementById('gear-D');
+        const gearNumEl = document.getElementById('gear-num');
+
+        if (carState.speed < 0.5 && carState.throttle === 0) {
+          gearD.className = 'text-slate-600 transition';
+          gearN.className = 'accent-text scale-110 transition';
+          gearNumEl.textContent = '';
+        } else {
+          gearN.className = 'text-slate-600 transition';
+          gearD.className = 'accent-text scale-110 transition';
+          gearNumEl.textContent = gearNum;
+        }
+
+        // Turbo Boost Pressure (bar)
+        const targetBoost = (carState.throttle / 100) * modeCfg.maxBoost - 0.35;
+        carState.boost = carState.boost + (targetBoost - carState.boost) * 0.22;
+
+        // Odometer & Trip Increment
+        const kmStep = (carState.speed / 3600) * 0.12;
+        carState.odometer += kmStep;
+        carState.tripA += kmStep;
+      }
+
+      // Engine Load & OBD2 Updates
+      const engineLoad = carState.engineOn
+        ? Math.min(99, Math.max(12, Math.round((carState.throttle * 0.7) + (carState.rpm / 8000) * 35)))
+        : 0;
+
+      carState.loadHistory.push(engineLoad);
+      if (carState.loadHistory.length > 24) carState.loadHistory.shift();
+
+      // Update DOM Text Readouts
+      document.getElementById('speed-value').textContent = Math.round(carState.speed);
+      document.getElementById('rpm-value').textContent = carState.rpm.toLocaleString();
+
+      const boostFormatted = (carState.boost >= 0 ? '+' : '') + carState.boost.toFixed(2);
+      document.getElementById('boost-mini-badge').textContent = `BOOST ${boostFormatted} bar`;
+      document.getElementById('obd-boost').textContent = boostFormatted;
+      document.getElementById('bar-boost').style.width = `${Math.max(5, Math.min(100, ((carState.boost + 0.5) / 2.3) * 100))}%`;
+
+      document.getElementById('obd-tps').textContent = `${carState.throttle}%`;
+      document.getElementById('bar-tps').style.width = `${Math.max(4, carState.throttle)}%`;
+
+      document.getElementById('obd-volt').textContent = `${carState.batteryVolt.toFixed(1)}V`;
+      document.getElementById('obd-volt-state').textContent = carState.engineOn ? 'CHARGING' : 'BATTERY';
+      document.getElementById('center-volt-badge').textContent = carState.engineOn ? `${carState.batteryVolt.toFixed(1)}V ALT` : '12.6V BAT';
+
+      document.getElementById('engine-load-pct').textContent = `LOAD ${engineLoad}%`;
+      document.getElementById('odo-text').textContent = `${Math.floor(carState.odometer).toLocaleString()} km`;
+      document.getElementById('trip-text').textContent = `${carState.tripA.toFixed(1)} km`;
+
+      // Subtle dynamic consumption readout
+      const instCons = carState.driveMode === 'eco' ? '17.4 km/L' : (carState.driveMode === 'sport' ? '10.6 km/L' : '14.8 km/L');
+      document.getElementById('avg-cons-text').textContent = instCons;
+
+      drawAllGauges();
+    }
+
+    // Custom Toast Notification (No alert())
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900/95 text-slate-100 text-xs font-medium shadow-xl border border-slate-700/90 backdrop-blur-md transform transition-all duration-300 -translate-y-2 opacity-0';
+      toast.innerHTML = `<span class="w-2 h-2 rounded-full accent-bg"></span><span>${message}</span>`;
+
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove('-translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('-translate-y-2', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    window.addEventListener('resize', drawAllGauges);
+
+    window.onload = function () {
+      updateClock();
+      drawAllGauges();
+      setInterval(updateClock, 15000);
+      window.mereviewSetVehicleData({connected:false});
+      document.querySelectorAll("#btn-mode-eco,#btn-mode-normal,#btn-mode-sport,#btn-cruise,#btn-engine,#btn-autodrive,#throttle-slider,#brake-slider").forEach(el => el.disabled = true);
+      const modeGroup = document.getElementById('btn-mode-eco')?.parentElement;
+      if (modeGroup) modeGroup.style.display = 'none';
+      ['btn-cruise','btn-engine'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+      const simulator = document.getElementById('simulator-panel');
+      if (simulator) simulator.style.display = 'none';
+    };
+  </script>
+</body>
+</html>

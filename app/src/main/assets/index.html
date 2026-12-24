@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Device Pulse — Mobile System Monitor & Info Dashboard</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter & Noto Sans Thai -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans Thai"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            darkbg: '#09090b',
+            darkcard: '#121215',
+            darkborder: '#27272a',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Custom Scrollbar for smooth dark/light feel */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(113, 113, 122, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(113, 113, 122, 0.6);
+    }
+
+    /* Hide scrollbar for horizontal tab bar on mobile */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.15); }
+    }
+    .live-dot {
+      animation: pulseGlow 1.8s infinite ease-in-out;
+    }
+
+    /* Phone Dashboard is a touch-scrolling display; avoid accidental text selection during drags. */
+    body {
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100 transition-colors duration-300 antialiased selection:bg-cyan-500/30 selection:text-cyan-400">
+
+  <!-- Toast Notification Container (Replaces alert) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Main Wrapper -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6">
+
+    <!-- 1. HEADER SECTION -->
+    <header class="bg-white dark:bg-zinc-900/90 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-6 shadow-sm backdrop-blur-md">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        
+        <!-- Device Identity & Badges -->
+        <div class="flex items-start sm:items-center gap-4">
+          <!-- Phone Icon Container -->
+          <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-cyan-500/20 to-emerald-500/20 border border-cyan-500/30 flex items-center justify-center shrink-0 text-cyan-600 dark:text-cyan-400 shadow-inner">
+            <i data-lucide="smartphone" class="w-6 h-6 sm:w-7 sm:h-7"></i>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 id="device-name" class="text-lg sm:text-2xl font-bold tracking-tight">กำลังอ่านข้อมูลอุปกรณ์…</h1>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 live-dot"></span>
+                <span id="device-status">กำลังเชื่อมต่อข้อมูล…</span>
+              </span>
+            </div>
+
+            <!-- System Status Badges -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800/90 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700/80 font-medium">
+                <i data-lucide="bot" class="w-3.5 h-3.5 text-emerald-500"></i>
+                Android <span id="android-version">—</span>
+              </span>
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/25 font-medium">
+                <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+                สิทธิ์: <span id="access-mode">—</span>
+              </span>
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/25 font-mono">
+                <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+                Kernel <span id="kernel-short">—</span>
+              </span>
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/25 font-medium">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                Build: <span id="build-short">—</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Controls -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-zinc-800">
+          <!-- Live Telemetry Toggle -->
+          <button id="toggle-live-btn" onclick="toggleLiveMonitoring()" class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 transition active:scale-95">
+            <i id="live-icon" data-lucide="pause-circle" class="w-4 h-4"></i>
+            <span id="live-text">เรียลไทม์: เปิดอยู่</span>
+          </button>
+
+          <!-- Manual Refresh Button -->
+          <button onclick="manualRefresh()" class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-cyan-600 hover:bg-cyan-500 text-white shadow-sm shadow-cyan-500/20 transition active:scale-95">
+            <i id="refresh-icon" data-lucide="refresh-cw" class="w-4 h-4"></i>
+            <span>รีเฟรชข้อมูล (Refresh)</span>
+          </button>
+
+          <!-- Theme Toggle Button -->
+          <button onclick="toggleTheme()" aria-label="สลับโหมดสี Dark/Light" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 transition active:scale-95">
+            <i id="theme-icon-sun" data-lucide="sun" class="w-5 h-5 hidden dark:block text-amber-400"></i>
+            <i id="theme-icon-moon" data-lucide="moon" class="w-5 h-5 block dark:hidden text-slate-700"></i>
+          </button>
+        </div>
+
+      </div>
+    </header>
+
+    <!-- 2. REAL-TIME TELEMETRY CARDS -->
+    <section aria-label="สถานะการทำงานแบบเรียลไทม์">
+      <div class="flex items-center justify-between mb-3 px-1">
+        <h2 class="text-sm sm:text-base font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 flex items-center gap-2">
+          <i data-lucide="activity" class="w-4 h-4 text-cyan-500"></i>
+          สถานะเรียลไทม์ (Real-time Telemetry)
+        </h2>
+        <span id="last-updated" class="text-xs font-mono text-slate-400 dark:text-zinc-500">อัปเดตล่าสุด: เมื่อสักครู่</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+        
+        <!-- CARD 1: CPU USAGE & CORES -->
+        <div class="bg-white dark:bg-zinc-900/90 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col justify-between shadow-sm">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <div class="p-2 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
+                  <i data-lucide="cpu" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-semibold">ซีพียู (CPU Load)</h3>
+                  <p class="text-xs text-slate-500 dark:text-zinc-400"><span id="cpu-model">—</span></p>
+                </div>
+              </div>
+              <div class="text-right">
+                <span id="cpu-total-pct" class="text-2xl font-bold font-mono text-cyan-600 dark:text-cyan-400">N/A</span>
+                <p class="text-[10px] text-slate-500 dark:text-zinc-400">CPU Load</p>
+              </div>
+            </div>
+            <div class="flex items-center justify-between rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 mb-2">
+              <span class="text-xs font-medium text-slate-600 dark:text-zinc-300">อุณหภูมิ CPU / SoC</span>
+              <span id="cpu-temp" class="text-sm font-bold font-mono text-emerald-600 dark:text-emerald-400">กำลังอ่าน...</span>
+            </div>
+
+            <!-- Real-time Canvas Line Chart -->
+            <div class="relative w-full h-24 my-3 rounded-xl bg-slate-50 dark:bg-zinc-950/80 border border-slate-200/80 dark:border-zinc-800/80 overflow-hidden">
+              <canvas id="cpu-chart" class="w-full h-full block"></canvas>
+            </div>
+          </div>
+
+          <!-- Per-Core Frequencies (Prime / Big / Little) -->
+          <div class="space-y-2 pt-2 border-t border-slate-100 dark:border-zinc-800/80">
+            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
+              <span>ความถี่แต่ละคอร์ (Core Clocks)</span>
+              <span class="font-mono text-cyan-600 dark:text-cyan-400">Governor: schedutil</span>
+            </div>
+            <div id="cpu-cores-grid" class="grid grid-cols-4 gap-1.5 text-center font-mono text-[11px]">
+              <!-- Populated dynamically by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 2: RAM & ZRAM USAGE -->
+        <div class="bg-white dark:bg-zinc-900/90 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col justify-between shadow-sm">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2">
+                <div class="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <i data-lucide="memory-stick" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-semibold">หน่วยความจำ (RAM & ZRAM)</h3>
+                  <p class="text-xs text-slate-500 dark:text-zinc-400">ไม่สามารถอ่านชนิด RAM ได้</p>
+                </div>
+              </div>
+              <span id="ram-pct-badge" class="px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">N/A</span>
+            </div>
+
+            <!-- Physical RAM Bar -->
+            <div class="space-y-1.5 mt-4">
+              <div class="flex justify-between text-xs">
+                <span class="text-slate-600 dark:text-zinc-300 font-medium">Physical RAM (ใช้งานจริง)</span>
+                <span id="ram-usage-text" class="font-mono font-semibold">8.40 / 12.0 GB</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden p-0.5">
+                <div id="ram-bar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-500" style="width: 70%;"></div>
+              </div>
+            </div>
+
+            <!-- ZRAM / Swap Bar -->
+            <div class="space-y-1.5 mt-4">
+              <div class="flex justify-between text-xs">
+                <span class="text-slate-600 dark:text-zinc-300 font-medium">ZRAM Swap (บีบอัดข้อมูล)</span>
+                <span id="zram-usage-text" class="font-mono font-semibold text-amber-600 dark:text-amber-400">N/A</span>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden p-0.5">
+                <div id="zram-bar" class="h-full rounded-full bg-amber-500 transition-all duration-500" style="width: 0%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Memory Breakdown -->
+          <div class="grid grid-cols-3 gap-2 pt-3 mt-4 border-t border-slate-100 dark:border-zinc-800/80 text-center">
+            <div class="bg-slate-50 dark:bg-zinc-950/60 p-2 rounded-xl">
+              <p class="text-[10px] text-slate-500 dark:text-zinc-400">ว่าง (Free)</p>
+              <p id="ram-free-text" class="text-xs font-mono font-semibold mt-0.5">3.60 GB</p>
+            </div>
+            <div class="bg-slate-50 dark:bg-zinc-950/60 p-2 rounded-xl">
+              <p class="text-[10px] text-slate-500 dark:text-zinc-400">แคช (Cached)</p>
+              <p id="ram-cache-text" class="text-xs font-mono font-semibold mt-0.5">2.85 GB</p>
+            </div>
+            <div class="bg-slate-50 dark:bg-zinc-950/60 p-2 rounded-xl">
+              <p class="text-[10px] text-slate-500 dark:text-zinc-400">Swappiness</p>
+              <p class="text-xs font-mono font-semibold mt-0.5 text-cyan-600 dark:text-cyan-400">100%</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 3: BATTERY TELEMETRY -->
+        <div class="bg-white dark:bg-zinc-900/90 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col justify-between shadow-sm">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2">
+                <div id="bat-icon-box" class="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <i data-lucide="battery-charging" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-semibold">แบตเตอรี่ (Battery)</h3>
+                  <p id="bat-status-label" class="text-xs text-emerald-600 dark:text-emerald-400 font-medium">กำลังอ่านข้อมูล…</p>
+                </div>
+              </div>
+              <span id="bat-level-text" class="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">N/A</span>
+            </div>
+
+            <!-- Battery Level Bar -->
+            <div class="w-full h-3 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden p-0.5 my-3">
+              <div id="bat-bar" class="h-full rounded-full bg-emerald-500 transition-all duration-500" style="width: 0%;"></div>
+            </div>
+
+            <!-- Telemetry Metrics Grid -->
+            <div class="grid grid-cols-2 gap-2.5 mt-3">
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-950/70 border border-slate-100 dark:border-zinc-800/80">
+                <span class="text-[11px] text-slate-500 dark:text-zinc-400 block">อุณหภูมิ (Temp)</span>
+                <span id="bat-temp-text" class="text-sm font-mono font-semibold text-amber-600 dark:text-amber-400">N/A</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-950/70 border border-slate-100 dark:border-zinc-800/80">
+                <span class="text-[11px] text-slate-500 dark:text-zinc-400 block">กระแสไฟ (Current)</span>
+                <span id="bat-current-text" class="text-sm font-mono font-semibold text-emerald-600 dark:text-emerald-400">N/A</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-950/70 border border-slate-100 dark:border-zinc-800/80">
+                <span class="text-[11px] text-slate-500 dark:text-zinc-400 block">แรงดันไฟ (Voltage)</span>
+                <span id="bat-volt-text" class="text-sm font-mono font-semibold">N/A</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-950/70 border border-slate-100 dark:border-zinc-800/80">
+                <span class="text-[11px] text-slate-500 dark:text-zinc-400 block">สุขภาพแบต (Health)</span>
+                <span class="text-sm font-mono font-semibold text-cyan-600 dark:text-cyan-400">N/A</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-3 mt-3 border-t border-slate-100 dark:border-zinc-800/80 text-[11px] text-slate-500 dark:text-zinc-400">
+            <span>เทคโนโลยี: Battery details unavailable</span>
+            
+          </div>
+        </div>
+
+        <!-- CARD 4: STORAGE PARTITIONS -->
+        <div class="bg-white dark:bg-zinc-900/90 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col justify-between shadow-sm">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2">
+                <div class="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                  <i data-lucide="hard-drive" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-semibold">พื้นที่เก็บข้อมูล (Storage)</h3>
+                  <p class="text-xs text-slate-500 dark:text-zinc-400">ชนิดหน่วยความจำไม่พร้อมใช้งาน</p>
+                </div>
+              </div>
+              <span id="storage-pct" class="px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400">N/A</span>
+            </div>
+
+            <!-- Internal Storage (/data) -->
+            <div class="space-y-1.5 mt-4">
+              <div class="flex justify-between text-xs">
+                <span class="text-slate-600 dark:text-zinc-300 font-medium">Internal Storage (/data)</span>
+                <span id="storage-usage-text" class="font-mono font-semibold">N/A</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden p-0.5">
+                <div class="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500" style="width: 0%;"></div>
+              </div>
+              <p id="storage-free-text" class="text-[11px] text-slate-500 dark:text-zinc-400 text-right font-mono">พื้นที่ว่าง N/A</p>
+            </div>
+
+            <!-- System Partition (/system & /vendor) -->
+            <div class="space-y-1.5 mt-3">
+              <div class="flex justify-between text-xs">
+                <span class="text-slate-600 dark:text-zinc-300 font-medium">System Partition (/super)</span>
+                <span id="system-partition-text" class="font-mono font-semibold">N/A</span>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden p-0.5">
+                <div class="h-full rounded-full bg-cyan-500" style="width: 0%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- I/O & File System Footer -->
+          <div class="grid grid-cols-2 gap-2 pt-3 mt-4 border-t border-slate-100 dark:border-zinc-800/80 text-center">
+            <div class="bg-slate-50 dark:bg-zinc-950/60 p-2 rounded-xl">
+              <p class="text-[10px] text-slate-500 dark:text-zinc-400">File System</p>
+              <p class="text-xs font-mono font-semibold mt-0.5">N/A</p>
+            </div>
+            <div class="bg-slate-50 dark:bg-zinc-950/60 p-2 rounded-xl">
+              <p class="text-[10px] text-slate-500 dark:text-zinc-400">Encryption</p>
+              <p class="text-xs font-mono font-semibold mt-0.5 text-emerald-600 dark:text-emerald-400">N/A</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 3. DEVICE SPECIFICATIONS TABS -->
+    <section class="bg-white dark:bg-zinc-900/90 border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-sm overflow-hidden">
+      
+      <!-- Tab Navigation Header -->
+      <div class="border-b border-slate-200 dark:border-zinc-800 px-4 sm:px-6 pt-4 bg-slate-50/60 dark:bg-zinc-950/40">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base sm:text-lg font-bold flex items-center gap-2">
+            <i data-lucide="layers" class="w-5 h-5 text-cyan-500"></i>
+            ข้อมูลเชิงลึกตัวเครื่อง (Device Specifications)
+          </h2>
+          
+        </div>
+
+        <!-- Horizontal Scrollable Tabs for Mobile -->
+        <div role="tablist" class="flex gap-2 overflow-x-auto no-scrollbar pb-px">
+          <button onclick="switchTab('system')" id="tab-btn-system" role="tab" aria-selected="true"
+            class="tab-btn flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-cyan-500 text-cyan-600 dark:text-cyan-400 whitespace-nowrap transition">
+            <i data-lucide="terminal" class="w-4 h-4"></i>
+            ระบบและซอฟต์แวร์ (System & OS)
+          </button>
+
+          <button onclick="switchTab('soc')" id="tab-btn-soc" role="tab" aria-selected="false"
+            class="tab-btn flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 whitespace-nowrap transition">
+            <i data-lucide="cpu" class="w-4 h-4"></i>
+            ชิปเซ็ตและกราฟิก (SoC & GPU)
+          </button>
+
+          <button onclick="switchTab('display')" id="tab-btn-display" role="tab" aria-selected="false"
+            class="tab-btn flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 whitespace-nowrap transition">
+            <i data-lucide="monitor-smartphone" class="w-4 h-4"></i>
+            หน้าจอและเซ็นเซอร์ (Display & Sensors)
+          </button>
+
+          <button onclick="switchTab('network')" id="tab-btn-network" role="tab" aria-selected="false"
+            class="tab-btn flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 whitespace-nowrap transition">
+            <i data-lucide="wifi" class="w-4 h-4"></i>
+            เครือข่ายและการเชื่อมต่อ (Network)
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab Panels Container -->
+      <div class="p-4 sm:p-6">
+
+        <!-- TAB 1: SYSTEM & OS -->
+        <div id="tab-panel-system" class="tab-panel grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="space-y-3">
+            <div class="spec-row flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">เวอร์ชันระบบปฏิบัติการ (Android Version)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold">Android —</span>
+            </div>
+            <div class="spec-row flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">แพตช์ความปลอดภัย (Security Patch)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold text-emerald-600 dark:text-emerald-400">N/A</span>
+            </div>
+            <div class="spec-row flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">หมายเลขบิลด์ (Build Number)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold">N/A</span>
+            </div>
+            <div class="spec-row flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">เวอร์ชันเคอร์เนล (Kernel Version)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold text-cyan-600 dark:text-cyan-400">N/A</span>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div class="spec-row flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">สถานะบูตโหลดเดอร์ (Bootloader Status)</span>
+              <span class="px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">N/A</span>
+            </div>
+            <div class="spec-row flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">สถานะรูท (Root / Manager)</span>
+              <span class="px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">N/A</span>
+            </div>
+            <div class="spec-row flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">สถานะ SELinux (SELinux Status)</span>
+              <span class="px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">N/A</span>
+            </div>
+            <div class="spec-row flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">Play Integrity / Treble</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold text-cyan-600 dark:text-cyan-400">N/A</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: SOC & GPU -->
+        <div id="tab-panel-soc" class="tab-panel hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="space-y-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">ชื่อชิปเซ็ต (SoC Model)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold text-cyan-600 dark:text-cyan-400">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">สถาปัตยกรรม (Architecture)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">โครงสร้างคอร์ (CPU Topology)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">ช่วงความถี่ (Clock Range)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold">N/A</span>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">ชิปประมวลผลกราฟิก (GPU Renderer)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold text-emerald-600 dark:text-emerald-400">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">ความถี่จีพียูปัจจุบัน (GPU Clock / Load)</span>
+              <span id="gpu-live-stat" class="text-xs sm:text-sm font-mono font-semibold">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">เวอร์ชัน OpenGL ES</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">เวอร์ชัน Vulkan API</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold text-cyan-600 dark:text-cyan-400">N/A</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: DISPLAY & SENSORS -->
+        <div id="tab-panel-display" class="tab-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Display Specs -->
+          <div class="space-y-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">ข้อมูลจอแสดงผล (Display Panel)</h3>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">ชนิดหน้าจอ (Panel Type)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold">ไม่สามารถอ่านชนิดแผงจอได้</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">ความละเอียด (Resolution)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold text-cyan-600 dark:text-cyan-400">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">อัตรารีเฟรช (Refresh Rate)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold text-emerald-600 dark:text-emerald-400">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">ความหนาแน่นพิกเซล (DPI / PPI)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">มาตรฐาน HDR</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold">N/A</span>
+            </div>
+          </div>
+
+          <!-- Live Sensors Status -->
+          <div class="space-y-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">เซ็นเซอร์หลัก (Active Sensors Telemetry)</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-semibold">Accelerometer</span>
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-zinc-400 mb-1">ไม่ได้อ่านข้อมูลเซ็นเซอร์</p>
+                <p id="sensor-accel" class="text-xs font-mono text-cyan-600 dark:text-cyan-400">N/A</p>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-semibold">Gyroscope</span>
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-zinc-400 mb-1">ไม่ได้อ่านข้อมูลเซ็นเซอร์</p>
+                <p id="sensor-gyro" class="text-xs font-mono text-cyan-600 dark:text-cyan-400">N/A</p>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-semibold">Proximity Sensor</span>
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-zinc-400 mb-1">ไม่ได้อ่านข้อมูลเซ็นเซอร์</p>
+                <p class="text-xs font-mono text-emerald-600 dark:text-emerald-400">N/A</p>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-semibold">Ambient Light</span>
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-zinc-400 mb-1">ไม่ได้อ่านข้อมูลเซ็นเซอร์</p>
+                <p id="sensor-light" class="text-xs font-mono text-amber-600 dark:text-amber-400">N/A</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: NETWORK & CONNECTIVITY -->
+        <div id="tab-panel-network" class="tab-panel hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="space-y-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">Wi-Fi SSID & มาตรฐาน</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold text-emerald-600 dark:text-emerald-400">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">ความแรงสัญญาณ (Signal / Link Speed)</span>
+              <span id="wifi-signal" class="text-xs sm:text-sm font-mono font-semibold text-cyan-600 dark:text-cyan-400">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">Local IPv4 (WLAN0)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold">N/A</span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">Tailscale Mesh VPN (tun0)</span>
+              <span class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                N/A
+              </span>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">เครือข่ายมือถือ (Mobile Network)</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold">N/A</span>
+            </div>
+
+            <!-- Sensitive Info Toggle: IMEI 1 -->
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center gap-2">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">IMEI (Slot 1 / eSIM)</span>
+              <div class="flex items-center gap-2">
+                <span id="imei-value" data-revealed="false" class="text-xs sm:text-sm font-mono font-semibold tracking-wider">N/A</span>
+                
+              </div>
+            </div>
+
+            <!-- Sensitive Info Toggle: Wi-Fi MAC Address -->
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center gap-2">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">Wi-Fi MAC Address</span>
+              <div class="flex items-center gap-2">
+                <span id="mac-value" data-revealed="false" class="text-xs sm:text-sm font-mono font-semibold tracking-wider">N/A</span>
+                
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-100 dark:border-zinc-800/80 flex justify-between items-center">
+              <span class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">Bluetooth & NFC</span>
+              <span class="text-xs sm:text-sm font-mono font-semibold text-cyan-600 dark:text-cyan-400">N/A</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="text-center text-xs text-slate-400 dark:text-zinc-500 pb-4">
+      Mobile Device Info & System Monitor Dashboard • Interactive Telemetry UI
+    </footer>
+
+  </div>
+
+  <!-- Interactive Scripts -->
+  <script>
+let liveEnabled=true,cpuHistory=[],lastMetrics=null;
+function el(id){return document.getElementById(id);}
+function text(id,v){const n=el(id);if(n){const value=v==null||v===""?"N/A":String(v);if(n.textContent!==value)n.textContent=value;}}
+function bar(id,v){const n=el(id);if(n){const x=Number(v),value=Number.isFinite(x)?Math.max(0,Math.min(100,x))+"%":"0%";if(n.style.width!==value)n.style.width=value;}}
+function toast(s){const c=el("toast-container");if(!c)return;const n=document.createElement("div");n.className="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs";n.textContent=s;c.appendChild(n);setTimeout(()=>n.remove(),1800);}
+function switchTab(id){document.querySelectorAll(".tab-btn").forEach(b=>{b.classList.remove("border-cyan-500","text-cyan-600","dark:text-cyan-400","font-semibold");b.classList.add("border-transparent","text-slate-500","dark:text-zinc-400","font-medium");b.setAttribute("aria-selected","false");});const b=el("tab-btn-"+id);if(b){b.classList.add("border-cyan-500","text-cyan-600","dark:text-cyan-400","font-semibold");b.setAttribute("aria-selected","true");}document.querySelectorAll(".tab-panel").forEach(p=>p.classList.add("hidden"));const p=el("tab-panel-"+id);if(p)p.classList.remove("hidden");}
+function toggleTheme(){document.documentElement.classList.toggle("dark");drawChart();}
+function toggleLiveMonitoring(){liveEnabled=!liveEnabled;text("live-text",liveEnabled?"เรียลไทม์: เปิดอยู่":"เรียลไทม์: หยุดชั่วคราว");if(window.DashboardNative)window.DashboardNative.setLiveEnabled(liveEnabled);toast(liveEnabled?"เปิดการอัปเดต":"หยุดการอัปเดตชั่วคราว");}
+function manualRefresh(){if(window.DashboardNative){window.DashboardNative.requestRefresh();toast("กำลังอ่านข้อมูลระบบใหม่...");}else{toast("ยังเชื่อมต่อระบบรีเฟรชไม่ได้");}}
+function drawChart(){const c=el("cpu-chart");if(!c)return;const r=c.getBoundingClientRect();if(!r.width||!r.height)return;const d=window.devicePixelRatio||1,pw=Math.round(r.width*d),ph=Math.round(r.height*d);if(c.width!==pw)c.width=pw;if(c.height!==ph)c.height=ph;const x=c.getContext("2d");x.setTransform(d,0,0,d,0,0);const w=r.width,h=r.height;x.clearRect(0,0,w,h);x.strokeStyle="rgba(113,113,122,.3)";for(let i=1;i<4;i++){x.beginPath();x.moveTo(0,h*i/4);x.lineTo(w,h*i/4);x.stroke();}if(cpuHistory.length<2)return;const step=w/(cpuHistory.length-1);x.beginPath();cpuHistory.forEach((v,i)=>{const px=i*step,py=h-v/100*(h-12)-6;if(!i)x.moveTo(px,py);else x.lineTo(px,py);});x.strokeStyle="#06b6d4";x.lineWidth=2.2;x.stroke();x.lineTo(w,h);x.lineTo(0,h);x.closePath();const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,"rgba(6,182,212,.25)");g.addColorStop(1,"rgba(6,182,212,0)");x.fillStyle=g;x.fill();}
+function cores(list){const g=el("cpu-cores-grid");if(!g)return;if(!list||!list.length){if(g.childElementCount!==1||g.firstElementChild?.dataset.empty!=="true"){g.innerHTML="";const empty=document.createElement("div");empty.dataset.empty="true";empty.textContent="ไม่มีข้อมูลความถี่ CPU";g.appendChild(empty);}return;}const same=g.children.length===list.length&&[...g.children].every((node,i)=>node.dataset.cpuIndex===String(list[i].index));if(!same){g.innerHTML="";list.forEach(c=>{const n=document.createElement("div");n.dataset.cpuIndex=String(c.index);n.className="p-1.5 rounded-lg bg-slate-50 dark:bg-zinc-950/70 border border-slate-100 dark:border-zinc-800/80";const a=document.createElement("div");a.className="text-[9px] text-slate-400";a.textContent="CPU "+c.index;const b=document.createElement("div");b.dataset.role="frequency";b.className="font-semibold text-[11px]";const track=document.createElement("div");track.className="h-1 bg-slate-200 dark:bg-zinc-800 rounded mt-1";const fill=document.createElement("div");fill.dataset.role="load";fill.className="h-full bg-cyan-500";track.appendChild(fill);n.append(a,b,track);g.appendChild(n);});}list.forEach((c,i)=>{const n=g.children[i],b=n.querySelector('[data-role="frequency"]'),fill=n.querySelector('[data-role="load"]'),value=c.currentMhz>0?c.currentMhz+" MHz":"N/A",width=(c.maxMhz>0?Math.min(100,c.currentMhz/c.maxMhz*100):0)+"%";if(b.textContent!==value)b.textContent=value;if(fill.style.width!==width)fill.style.width=width;});}
+function updateStaticFromNative(d){if(!d)return;lastMetrics=d;text("device-name",d.deviceName);text("device-status","Online • Uptime "+d.uptime);text("android-version",d.androidVersion);text("access-mode",d.accessMode);text("kernel-short",d.kernel);text("build-short",d.buildId);text("cpu-model",d.cpuModel+" ("+d.cpuCores+" Cores)");text("cpu-total-pct","N/A");text("cpu-temp","N/A");text("bat-level-text",d.batteryLevel>=0?d.batteryLevel+"%":"N/A");bar("bat-bar",d.batteryLevel);text("bat-status-label",d.charging?"กำลังชาร์จ":"ไม่ได้ชาร์จ");text("bat-current-text","N/A");text("bat-volt-text","N/A");
+const sp=d.storageTotalBytes>0?(d.storageTotalBytes-d.storageFreeBytes)/d.storageTotalBytes*100:null;text("storage-pct",sp==null?"N/A":Math.round(sp)+"%");text("storage-usage-text",sp==null?"N/A":((d.storageTotalBytes-d.storageFreeBytes)/1073741824).toFixed(1)+" / "+(d.storageTotalBytes/1073741824).toFixed(1)+" GB");text("storage-free-text",d.storageFreeBytes>0?"พื้นที่ว่าง "+(d.storageFreeBytes/1073741824).toFixed(1)+" GB":"พื้นที่ว่าง N/A");text("system-partition-text","N/A");text("gpu-live-stat",d.gpuCurrentMhz>0?d.gpuCurrentMhz+" MHz":"N/A");
+const sy=document.querySelectorAll("#tab-panel-system .spec-row > span:last-child"),sv=["Android "+d.androidVersion+" (API "+d.apiLevel+")",d.securityPatch,d.buildId,d.kernel,d.bootloader,d.accessMode,"N/A","N/A"];sy.forEach((n,i)=>{if(sv[i])n.textContent=sv[i];});
+const so=document.querySelectorAll("#tab-panel-soc .space-y-3 > div > span:last-child"),sov=[d.socModel,d.abi,"N/A",d.cpuCurrentMhz>0?d.cpuCurrentMhz+" MHz current / "+d.cpuMaxMhz+" MHz max":"N/A",d.gpuModel,d.gpuCurrentMhz>0?d.gpuCurrentMhz+" MHz":"N/A","N/A","N/A"];so.forEach((n,i)=>{if(sov[i])n.textContent=sov[i];});
+const di=document.querySelectorAll("#tab-panel-display > div:first-child > div > span:last-child"),div=["ไม่สามารถอ่านชนิดแผงจอได้",d.displayResolution,d.refreshRate,d.densityDpi>0?d.densityDpi+" dpi":"N/A"];di.forEach((n,i)=>{if(div[i])n.textContent=div[i];});
+const cols=document.querySelectorAll("#tab-panel-network > div");if(cols.length>=2){const left=cols[0].children,right=cols[1].children;if(left.length>=4){left[0].lastElementChild.textContent="N/A";left[1].lastElementChild.textContent="N/A";left[2].lastElementChild.textContent="N/A";left[3].lastElementChild.textContent=d.vpnState||"N/A";}if(right.length>=4){right[0].lastElementChild.textContent="N/A";right[1].lastElementChild.textContent="N/A";right[2].lastElementChild.textContent="N/A";right[3].lastElementChild.textContent="N/A";}}text("sensor-accel","N/A");text("sensor-gyro","N/A");text("sensor-light","N/A");text("imei-value","N/A");text("mac-value","N/A");text("last-updated","อัปเดตข้อมูลระบบ: "+new Date().toLocaleTimeString("th-TH"));}
+function updateLiveFromNative(d){if(!d||!liveEnabled)return;lastMetrics={...(lastMetrics||{}),...d};cores(d.cores);if(d.cpuLoadPct!=null){const load=Math.max(0,Math.min(100,Number(d.cpuLoadPct)));text("cpu-total-pct",load.toFixed(1)+"%");cpuHistory.push(load);if(cpuHistory.length>60)cpuHistory.shift();drawChart();}const used=Math.max(0,d.ramTotalBytes-d.ramFreeBytes),rp=d.ramTotalBytes>0?used/d.ramTotalBytes*100:null;text("ram-pct-badge",rp==null?"N/A":Math.round(rp)+"%");text("ram-usage-text",rp==null?"N/A":(used/1073741824).toFixed(2)+" / "+(d.ramTotalBytes/1073741824).toFixed(1)+" GB");bar("ram-bar",rp);text("ram-free-text",d.ramFreeBytes>0?(d.ramFreeBytes/1073741824).toFixed(2)+" GB":"N/A");text("ram-cache-text","N/A");text("zram-usage-text","N/A");bar("zram-bar",0);text("swappiness-value","N/A");text("cpu-temp",d.cpuTempC==null?"N/A":Number(d.cpuTempC).toFixed(1)+" °C");text("bat-temp-text",d.batteryTempC==null?"N/A":Number(d.batteryTempC).toFixed(1)+" °C");text("last-updated","อัปเดตล่าสุด: "+new Date().toLocaleTimeString("th-TH"));}
+window.addEventListener("resize",drawChart);window.addEventListener("load",()=>{if(window.lucide&&window.lucide.createIcons)window.lucide.createIcons();switchTab("system");drawChart();});
+  </script>
+</body>
+</html>
