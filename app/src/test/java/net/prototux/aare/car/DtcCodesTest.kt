@@ -29,7 +29,12 @@ class DtcCodesTest {
     }
 
     @Test fun catalogueContainsWellFormedGenericCodes() {
-        val catalogue = DtcCodes.Catalogue.parse(File("src/main/assets/dtc/generic.json").readText())
+        val catalogueFile = listOf(
+            File("src/main/assets/dtc/generic.json"),
+            File("app/src/main/assets/dtc/generic.json"),
+        ).firstOrNull { it.isFile }
+            ?: error("Cannot find ${DtcCodes.Catalogue.ASSET_PATH} from ${File(".").absolutePath}")
+        val catalogue = DtcCodes.Catalogue.parse(catalogueFile.readText())
         assertTrue("Expected a useful generic DTC catalogue, found ${catalogue.size}", catalogue.size in 250..450)
         catalogue.forEach { (code, description) ->
             assertTrue(code, DtcCodes.isGeneric(code))

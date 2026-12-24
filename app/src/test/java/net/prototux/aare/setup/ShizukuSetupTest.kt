@@ -44,9 +44,9 @@ class ShizukuSetupTest {
 
     @Test
     fun theCommandsAreExactlyThese() {
-        assertEquals(listOf("pm", "grant", "--user", "0", "net.prototux.aare", "android.permission.RECORD_AUDIO"),
+        assertEquals(listOf("pm", "grant", "--user", "0", "com.virgonakjew.mereview", "android.permission.RECORD_AUDIO"),
             ShizukuSetup.grant("com.virgonakjew.mereview", Manifest.permission.RECORD_AUDIO, 0))
-        assertEquals(listOf("cmd", "notification", "allow_listener", "net.prototux.aare/net.prototux.aare.notify.CarNotificationListener", "10"),
+        assertEquals(listOf("cmd", "notification", "allow_listener", "com.virgonakjew.mereview/net.prototux.aare.notify.CarNotificationListener", "10"),
             ShizukuSetup.allowListener("com.virgonakjew.mereview/net.prototux.aare.notify.CarNotificationListener", 10))
         assertEquals(listOf("pm", "disable-user", "--user", "0", "com.google.android.projection.gearhead"), ShizukuSetup.disableAndroidAuto(0))
         assertEquals(listOf("pm", "enable", "--user", "0", "com.google.android.projection.gearhead"), ShizukuSetup.enableAndroidAuto(0))
