@@ -132,6 +132,6 @@ dependencies {
     implementation(libs.mapsforge.map.android)
     implementation(libs.mapsforge.themes)
     testImplementation(libs.junit)
-    testImplementation("org.json:json:20250517")
+    testImplementation("org.json:json:20261213")
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
